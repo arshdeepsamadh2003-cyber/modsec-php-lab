@@ -1,0 +1,51 @@
+name: modsec-php-lab
+
+topology:
+  nodes:
+    sw0:
+      kind: linux
+      image: alpine:latest
+      exec:
+        - apk add --no-cache iproute2
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    attacker:
+      kind: linux
+      image: alpine:latest
+      exec:
+        - apk add --no-cache iproute2 curl
+        - ip link set eth1 up
+        - ip addr add 10.0.1.1/24 dev eth1
+
+    phpserver:
+      kind: linux
+      image: custom-php:latest
+      exec:
+        - ip link set eth1 up
+        - ip addr add 10.0.1.2/24 dev eth1
+
+    waf:
+      kind: linux
+      image: custom-waf:latest
+      ports:
+        - "8080:8080"
+      env:
+        BACKEND: "http://10.0.1.2:80"
+        MODSEC_RULE_ENGINE: "On"
+      binds:
+        - rules/custom_rules.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-CUSTOM.conf:ro
+      exec:
+        - ip link set eth1 up
+        - ip addr add 10.0.1.3/24 dev eth1
+
+  links:
+    - endpoints: ["attacker:eth1", "sw0:eth1"]
+    - endpoints: ["waf:eth1", "sw0:eth2"]
+    - endpoints: ["phpserver:eth1", "sw0:eth3"]
